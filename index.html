@@ -3,23 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0f1115">
+<meta name="theme-color" content="#0d0e10">
 <meta name="description" content="Registro de rutina de gimnasio: pesos, reps, timer de descanso y progresión. 100% offline.">
-<title>GYM — Mi rutina</title>
+<title>Gym Rutina</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preload" href="fonts/barlow-condensed-700.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
 <main id="view"></main>
 
 <nav id="nav">
-  <a href="#/home" data-nav="home"><span>🏠</span>Inicio</a>
-  <a href="#/history" data-nav="history"><span>📅</span>Historial</a>
-  <a href="#/progress" data-nav="progress"><span>📈</span>Progreso</a>
-  <a href="#/routine" data-nav="routine"><span>📝</span>Rutina</a>
-  <a href="#/settings" data-nav="settings"><span>⚙️</span>Ajustes</a>
+  <a href="#/home" data-nav="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Inicio</a>
+  <a href="#/history" data-nav="history"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Historial</a>
+  <a href="#/progress" data-nav="progress"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg>Progreso</a>
+  <a href="#/routine" data-nav="routine"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Rutina</a>
+  <a href="#/settings" data-nav="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M19 6h1M4 12h3M13 12h7M4 18h11"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Ajustes</a>
 </nav>
 
 <div id="timerOverlay">

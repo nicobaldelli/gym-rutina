@@ -16,6 +16,7 @@ App para registrar tu rutina de gimnasio: pesos, reps, timer de descanso, histor
 │   ├── chart.js        Gráfico de línea SVG propio (sin dependencias)
 │   ├── sync.js         Sincronización opcional entre dispositivos (Firebase/Firestore)
 │   └── app.js          Lógica: ruteo, sesiones, historial, stats, progresión, edición, import/export
+├── fonts/              Tipografías Barlow y Barlow Condensed (incluidas para que funcionen offline)
 └── icons/              Íconos 192 y 512 px
 ```
 
@@ -61,11 +62,21 @@ y abrí `http://localhost:8080` en el navegador.
 
 ## Uso rápido
 
-- **Inicio**: tocá un día → se crea la sesión con la fecha de hoy (editable) y se abre el **hub del día**, que te guía por pasos y avanza solo al confirmar cada uno: **a. Abdominales** (elegís cuál hacer hoy del pool y cargás sus series), **b. Entrada en calor** (5 min de correr, con reloj opcional), **c. Ejercicios** (elegís de a uno, lo completás en su pantalla y lo marcás con "✓ Terminé este ejercicio") y **d. Elongación** (al confirmarla, la sesión se guarda sola). La barra de progreso, los pendientes y los hechos siempre a la vista (tocá uno hecho para revisarlo, corregirlo o desmarcarlo). Al terminar todos aparece la elongación —cada estiramiento con su demo animada dentro de la app (o tu propio gif/video si le cargás `media` en el JSON)— y, cuando la marcás (o la saltás), confirmás la sesión. En cada ejercicio podés elegir el **equipo** del día con chips (Barra, Mancuernas, Máquina, Hammer…, o la lista propia del ejercicio) y arriba de las series ves una **tabla con las últimas 4 fechas** del ejercicio: fecha, peso máximo (con barrita y flecha ▲▼ contra la vez anterior), reps por serie y equipo. Si en una fecha cambiaste de equipo (ej. de Barra a Máquina) se marca con 🔄, las filas de otro equipo que el elegido hoy se atenúan, y si hoy cambiás respecto de la última vez te avisa. El botón ⏱ de cada serie arranca el descanso **dentro de la misma pantalla**: una barra que se va llenando con el tiempo restante, botones ±15s/Saltar, y al terminar vibra, suena y te avisa con una notificación. Todo se autoguarda al instante; si cortás antes, "Finalizar ahora" guarda igual.
+- **Inicio**: te muestra qué rutina te toca hoy (la que menos hiciste en las últimas 4 semanas; si empatan, la que hace más tiempo no hacés), la semana con los días entrenados y las otras rutinas para elegir. Tocá **Empezar** → se crea la sesión con la fecha de hoy (editable) y se abre el **hub del día**, que te guía por pasos y avanza solo al confirmar cada uno: **a. Abdominales** (elegís cuál hacer hoy del pool y cargás sus series), **b. Entrada en calor** (5 min de correr, con reloj opcional), **c. Ejercicios** (elegís de a uno, lo completás en su pantalla y lo marcás con "✓ Terminé este ejercicio") y **d. Elongación** (al confirmarla, la sesión se guarda sola). La barra de progreso, los pendientes y los hechos siempre a la vista (tocá uno hecho para revisarlo, corregirlo o desmarcarlo). Al terminar todos aparece la elongación —cada estiramiento con su demo animada dentro de la app (o tu propio gif/video si le cargás `media` en el JSON)— y, cuando la marcás (o la saltás), confirmás la sesión. En cada ejercicio podés elegir el **equipo** del día con chips (Barra, Mancuernas, Máquina, Hammer…, o la lista propia del ejercicio) y arriba de las series ves una **tabla con las últimas 4 fechas** del ejercicio: fecha, peso máximo (con barrita y flecha ▲▼ contra la vez anterior), reps por serie y equipo. Si en una fecha cambiaste de equipo (ej. de Barra a Máquina) se marca con 🔄, las filas de otro equipo que el elegido hoy se atenúan, y si hoy cambiás respecto de la última vez te avisa. El botón ⏱ de cada serie arranca el descanso **dentro de la misma pantalla**: una barra que se va llenando con el tiempo restante, botones ±15s/Saltar, y al terminar vibra, suena y te avisa con una notificación. Todo se autoguarda al instante; si cortás antes, "Finalizar ahora" guarda igual.
 - **Historial**: ver, editar o borrar sesiones pasadas.
 - **Progreso**: arriba, stats del período (este mes / este año / todo): sesiones, series, volumen, **balance entre días** (para ver si hiciste más Día 1 que Día 3 y compensar) y sesiones por mes/año. Abajo, la evolución por ejercicio del peso máximo y del volumen (peso × reps).
 - **Rutina**: agregar, borrar, reordenar y editar ejercicios; importar/exportar.
 - **Ajustes**: unidad kg/lb (los datos se guardan siempre en kg, cambiar de unidad no rompe nada), descanso por defecto, notificaciones y sincronización en la nube.
+
+## Estética y colores
+
+La app usa un fondo carbón, la tipografía condensada Barlow Condensed para títulos y números, y una paleta que vive entera dentro del naranja:
+
+- **Naranja puro**: solo para lo que se toca o corre (botones, el paso actual, el reloj).
+- **Tonos por día y músculo**: cada día de la rutina toma una familia (el primero hacia el rojo, el segundo hacia el amarillo, el tercero hacia lo oscuro, y se repite) y cada grupo muscular un tono de esa familia: fuerte para el primero que aparece en el día y claro para el segundo. Abdominales va en crema. Se ven en las etiquetas de músculo, la barra de avance de la sesión (un tramo por ejercicio), la semana de Inicio y el balance de Progreso.
+- **Crema**: para "hecho" y para cuando subiste de peso.
+
+Los colores salen del campo `group` de cada ejercicio, así que si editás la rutina se acomodan solos. Las tipografías son de licencia libre (SIL OFL, ver `fonts/OFL.txt`).
 
 ## Sincronización entre dispositivos (opcional, gratis)
 

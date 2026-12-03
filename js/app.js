@@ -87,24 +87,142 @@ function route(){
   }
 }
 
+// ---- íconos de línea (heredan el color del texto) ----
+const ICON_CLOCK = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>';
+
+// ---- colores: todo dentro de la familia del naranja ----
+/* Cada día de la rutina toma una familia (hacia el rojo, el amarillo o lo oscuro)
+   y cada grupo muscular del día un tono: fuerte el primero, claro el segundo.
+   El naranja puro queda reservado para las acciones (ver styles.css). */
+const TONE_FAMILIES = [['#e8472b', '#f58f73'], ['#ffb21a', '#ffd98a'], ['#b5532a', '#dba183']];
+const TONE_ABS = '#f3e6d2', TONE_OTHER = '#8d9198';
+const isAbsGroup = g => /abdomin/i.test(g || '');
+
+function dayGroups(day){
+  const gs = [];
+  ((day && day.exercises) || []).forEach(x => {
+    const g = (x.group || '').trim();
+    if (g && !/^opcional$/i.test(g) && !isAbsGroup(g) && !gs.includes(g)) gs.push(g);
+  });
+  return gs;
+}
+function dayTones(dayId){
+  const di = routine.days.findIndex(d => d.id === dayId);
+  return di < 0 ? [TONE_OTHER, TONE_OTHER] : TONE_FAMILIES[di % TONE_FAMILIES.length];
+}
+function groupColor(dayId, group){
+  if (isAbsGroup(group)) return TONE_ABS;
+  const gi = dayGroups(routine.days.find(d => d.id === dayId)).indexOf((group || '').trim());
+  return gi === 0 || gi === 1 ? dayTones(dayId)[gi] : TONE_OTHER;
+}
+// grupo muscular de una entrada de sesión (las sesiones viejas no lo guardaban)
+function entryGroup(s, en){
+  if (en.step === 'abs') return 'Abdominales';
+  if (en.group) return en.group;
+  const day = routine.days.find(d => d.id === s.dayId);
+  const meta = day && (day.exercises.find(x => x.id === en.exerciseId) || day.exercises.find(x => x.name === en.name));
+  if (meta && meta.group) return meta.group;
+  return (routine.absPool || []).some(p => p.name === en.name) ? 'Abdominales' : '';
+}
+function musTag(group, color, extra){
+  return `<span class="mus" style="--c:${color}">${esc(group)}${extra || ''}</span>`;
+}
+// barra partida: un tramo por grupo muscular, proporcional a sus ejercicios
+function daySplitHTML(day, style){
+  const gs = dayGroups(day);
+  if (!gs.length) return '';
+  return `<div class="split"${style ? ` style="${style}"` : ''}>` + gs.map(g =>
+    `<i style="flex:${day.exercises.filter(x => (x.group || '').trim() === g).length};--c:${groupColor(day.id, g)}"></i>`
+  ).join('') + '</div>';
+}
+
+function isoOf(d){
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+// "hoy", "ayer" o "hace N días" para una fecha ISO
+function agoText(iso){
+  const p = iso.split('-').map(Number);
+  const t = new Date(); t.setHours(0, 0, 0, 0);
+  const n = Math.round((t - new Date(p[0], p[1] - 1, p[2])) / 86400000);
+  return n <= 0 ? 'hoy' : n === 1 ? 'ayer' : 'hace ' + n + ' días';
+}
+
 // ---- inicio ----
+/* Orden sugerido de las rutinas: primero la que menos hiciste en las últimas
+   4 semanas; si empatan, la que hace más tiempo no hacés. */
+function rankDays(sessions){
+  const since = new Date(); since.setDate(since.getDate() - 28);
+  const sinceISO = isoOf(since);
+  const info = routine.days.map(d => ({ day: d, n: 0, last: '' }));
+  sessions.forEach(s => {
+    const e = info.find(i => i.day.id === s.dayId);
+    if (!e) return;
+    if (s.date > e.last) e.last = s.date;
+    if (s.date >= sinceISO) e.n++;
+  });
+  return info.sort((a, b) => a.n - b.n || (a.last < b.last ? -1 : a.last > b.last ? 1 : 0));
+}
+
+let homeName = '';
 async function renderHome(){
   setNav('home');
   const sessions = await getAllSessions();
-  const open = sessions.filter(s => s.status === 'open').sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0));
-  let html = '<h1 class="apptitle">💪 Mi rutina</h1>';
-  if (open.length) {
-    html += '<div class="section-label">Sesión en curso</div>';
-    for (const s of open) {
-      html += `<a class="card card-resume" href="#/session/${s.id}"><div><div class="card-title">${esc(s.dayName)}</div><div class="card-sub">${fmtDate(s.date)} — tocá para continuar</div></div><div class="chev">›</div></a>`;
-    }
+  const open = sessions.filter(s => s.status === 'open').sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0))[0] || null;
+  const ranked = rankDays(sessions);
+  const now = new Date();
+  homeName = (window.Sync && Sync.status().name) || '';
+
+  let html = `<div class="date-line">${esc(now.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }))}</div>
+    <h1 class="apptitle">Hola${homeName ? ', ' + esc(homeName) : ''}</h1>`;
+
+  const tagsOf = day => dayGroups(day).map(g =>
+    musTag(g, groupColor(day.id, g), ' · ' + day.exercises.filter(x => (x.group || '').trim() === g).length)).join('');
+
+  let heroDayId = null;
+  if (open) {
+    heroDayId = open.dayId;
+    const dn = open.entries.filter(en => en.done).length;
+    html += `<a class="hero" href="#/session/${open.id}">
+      <span class="tag">Sesión en curso</span>
+      <div class="name">${esc(open.dayName)}</div>
+      ${daySplitHTML(routine.days.find(d => d.id === open.dayId))}
+      <p>Empezada ${agoText(open.date)} · ${dn} de ${open.entries.length} ejercicios hechos</p>
+      <span class="btn-primary">Continuar</span></a>`;
+  } else if (ranked.length) {
+    const r = ranked[0];
+    heroDayId = r.day.id;
+    html += `<div class="hero">
+      <span class="tag">Hoy te toca</span>
+      <div class="name">${esc(r.day.name)}</div>
+      ${daySplitHTML(r.day)}
+      <div class="tags">${tagsOf(r.day)}</div>
+      <p>${r.last ? 'La última vez fue ' + agoText(r.last) : 'Todavía no la hiciste'}</p>
+      <button class="btn-primary" data-day="${esc(r.day.id)}">Empezar</button></div>`;
   }
-  html += '<div class="section-label">Elegí el día de hoy</div>';
-  routine.days.forEach(d => {
-    html += `<button class="card card-day" data-day="${esc(d.id)}"><div><div class="card-title">${esc(d.name)}</div><div class="card-sub">${d.exercises.length} ejercicios + abs y calentamiento</div></div></button>`;
+
+  // semana (lunes a domingo): cada día entrenado toma los tonos de su rutina
+  const monday = new Date(now); monday.setHours(0, 0, 0, 0);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const today = todayISO();
+  html += '<div class="section-label">Esta semana</div><div class="week">';
+  ['L', 'M', 'M', 'J', 'V', 'S', 'D'].forEach((lb, i) => {
+    const d = new Date(monday); d.setDate(monday.getDate() + i);
+    const iso = isoOf(d);
+    const ses = sessions.filter(s => s.date === iso).sort(byDateDesc)[0];
+    const t = ses ? dayTones(ses.dayId) : null;
+    html += `<span class="${iso === today ? 'today' : ''}"><i${t ? ` style="background:linear-gradient(135deg,${t[0]} 50%,${t[1]} 50%)"` : ''}></i>${lb}</span>`;
   });
+  html += '</div>';
+
+  const rest = ranked.filter(r => r.day.id !== heroDayId);
+  if (rest.length) {
+    html += `<div class="section-label">${open ? 'Empezar otra rutina' : 'Otras rutinas'}</div><div class="minis">` +
+      rest.map(r => `<button class="mini" data-day="${esc(r.day.id)}">${daySplitHTML(r.day)}<span class="n">${esc(r.day.name)}</span><small>${r.last ? agoText(r.last) : 'sin registros'}</small></button>`).join('') +
+      '</div>';
+  }
+
   const root = setView(html);
-  root.querySelectorAll('.card-day').forEach(btn =>
+  root.querySelectorAll('[data-day]').forEach(btn =>
     btn.addEventListener('click', () => startSession(btn.dataset.day))
   );
 }
@@ -126,6 +244,7 @@ async function startSession(dayId){
       exerciseId: x.id,
       name: x.name,
       type: x.type || 'reps',
+      group: x.group || '',
       done: false,
       sets: Array.from({ length: x.sets || 3 }, () => ({ w: null, r: null }))
     }))
@@ -178,7 +297,7 @@ function findHistory(others, name, n){
 
 /* Tabla visual del historial: fecha, peso máximo (con barra y tendencia contra
    la vez anterior), reps por serie y equipo. Si el equipo cambió respecto de
-   la vez anterior se marca con 🔄; las filas de otro equipo que el elegido hoy
+   la vez anterior se marca con ⇄; las filas de otro equipo que el elegido hoy
    se atenúan. */
 function histTableHTML(hist, curVariant, isTime, n){
   if (!hist.length) return '<div class="hist-empty">Sin historial todavía: es la primera vez que lo registrás.</div>';
@@ -192,7 +311,7 @@ function histTableHTML(hist, curVariant, isTime, n){
   let html = '';
   const last = rows[0];
   if (curVariant && last.variant && last.variant !== curVariant) {
-    html += `<div class="hist-note">🔄 Hoy cambiás de equipo: la última vez fue con <b>${esc(last.variant)}</b></div>`;
+    html += `<div class="hist-note">⇄ Hoy cambiás de equipo: la última vez fue con <b>${esc(last.variant)}</b></div>`;
   }
   html += `<table><thead><tr><th>Fecha</th><th>${anyW ? 'Peso máx (' + settings.unit + ')' : (isTime ? 'Mejor (seg)' : 'Mejor (reps)')}</th><th>${isTime ? 'Seg' : 'Reps'}</th><th>Equipo</th></tr></thead><tbody>`;
   rows.forEach((r, i) => {
@@ -217,7 +336,7 @@ function histTableHTML(hist, curVariant, isTime, n){
       <td><span class="hist-w">${val}</span>${trend}<div class="hist-bar"><i style="width:${pct}%"></i></div></td>
       <td class="hist-reps">${esc(reps)}</td>
       <td>${r.variant
-        ? `<span class="eq-chip${changed ? ' changed' : ''}">${changed ? '🔄 ' : ''}${esc(r.variant)}</span>${changed ? `<div class="hist-was">antes: ${esc(older.variant)}</div>` : ''}`
+        ? `<span class="eq-chip${changed ? ' changed' : ''}">${changed ? '⇄ ' : ''}${esc(r.variant)}</span>${changed ? `<div class="hist-was">antes: ${esc(older.variant)}</div>` : ''}`
         : '<span class="hist-reps">—</span>'}</td>
     </tr>`;
   });
@@ -231,7 +350,7 @@ function setRowHTML(ei, si, t){
     <span class="set-n">${si + 1}</span>
     <input class="in-w" type="number" inputmode="decimal" step="any" min="0" placeholder="0" value="${w}">
     <input class="in-r" type="number" inputmode="numeric" step="1" min="0" placeholder="0" value="${r}">
-    <button class="btn-timer${t.rest ? ' rested' : ''}" title="${t.rest ? 'Descanso cumplido — tocá para repetirlo' : 'Arrancar descanso'}">${t.rest ? '✓' : '⏱'}</button>
+    <button class="btn-timer${t.rest ? ' rested' : ''}" title="${t.rest ? 'Descanso cumplido — tocá para repetirlo' : 'Arrancar descanso'}">${t.rest ? '✓' : ICON_CLOCK}</button>
   </div>`;
 }
 
@@ -257,8 +376,8 @@ function prevSummary(prev){
   return prev.sets.map(t => (t.w != null ? fmtWeight(t.w, false) : '—') + '×' + (t.r != null ? t.r : '—')).join(' · ');
 }
 
-/* Hub del día: progreso, ejercicios pendientes (elegís el próximo), hechos,
-   elongación y cierre. Cada ejercicio se completa de a uno en su propia vista. */
+/* Hub del día: avance por tramos, pasos (abs, calor, ejercicios, elongación) y
+   los ejercicios agrupados por músculo. Cada ejercicio se completa en su vista. */
 async function renderSession(id){
   setNav('home');
   const s = await getSession(id);
@@ -267,16 +386,6 @@ async function renderSession(id){
   const day = routine.days.find(d => d.id === s.dayId);
   const others = (await getAllSessions()).filter(x => x.id !== s.id).sort(byDateDesc);
   const isDone = s.status === 'done';
-  const total = s.entries.length;
-  const doneN = s.entries.filter(en => en.done).length;
-  const backHref = isDone ? '#/history/' + s.id : '#/home';
-
-  let html = `<div class="session-head">
-    <a class="back" href="${backHref}">‹ Volver</a>
-    <h2>${esc(s.dayName)}</h2>
-    <label class="date-row">Fecha <input type="date" id="sessDate" value="${esc(s.date)}"></label>
-    ${!isDone ? `<div class="prog-row"><div class="prog-track"><div class="prog-fill" style="width:${total ? Math.round(doneN / total * 100) : 0}%"></div></div><span class="prog-txt">${doneN}/${total}</span></div>` : ''}
-  </div>`;
 
   // flujo por pasos (a. abdominales, b. calentamiento, c. ejercicios, d. elongación);
   // sesiones viejas (sin flowV) siguen con el flujo simple de ejercicios
@@ -297,47 +406,90 @@ async function renderSession(id){
     flow2 && !s.warmupDone ? 'warm' :
     pend.length ? 'ex' : 'stretch';
 
+  // barra de avance: un tramo por ejercicio, en el tono de su músculo
+  const segs = s.entries.map(en =>
+    `<i class="${en.done ? 'on' : ''}" style="--c:${groupColor(s.dayId, entryGroup(s, en))}"></i>`);
+  if (flow2 && !absEn) segs.unshift(`<i style="--c:${TONE_ABS}"></i>`);
+
+  let html = `<div class="session-head">
+    <a class="back" href="${isDone ? '#/history/' + s.id : '#/home'}">‹ ${isDone ? 'Historial' : 'Inicio'}</a>
+    <h2>${esc(s.dayName)}</h2>
+    ${!isDone ? `<div class="segbar">${segs.join('')}</div>` : ''}
+    <label class="date-row">Fecha <input type="date" id="sessDate" value="${esc(s.date)}"></label>
+  </div>`;
+
   if (!isDone && flow2) {
     const order = ['abs', 'warm', 'ex', 'stretch'];
     const labels = ['Abs', 'Calor', 'Ejercicios', 'Elongación'];
     const cur = order.indexOf(step);
     html += '<div class="steps">' + order.map((k, i) =>
-      `<div class="step${i < cur ? ' done' : i === cur ? ' on' : ''}">${i < cur ? '✓' : String.fromCharCode(97 + i) + '.'} ${labels[i]}</div>`
+      `<div class="step${i < cur ? ' done' : i === cur ? ' on' : ''}">${i < cur ? '✓ ' : ''}${labels[i]}</div>`
     ).join('') + '</div>';
   }
 
+  const metaOf = en => day ? (day.exercises.find(x => x.id === en.exerciseId) || day.exercises.find(x => x.name === en.name)) : null;
+  const lastTxt = prev => {
+    const ws = prev.sets.filter(t => t.w != null && t.w > 0).map(t => t.w);
+    return ws.length ? fmtWeight(Math.max(...ws)) : prevSummary(prev);
+  };
+  const rowHTML = ([en, ei]) => {
+    const done = en.done || isDone;
+    const cur = setsSummary(en);
+    let sub;
+    if (done) sub = (en.variant ? en.variant + ' · ' : '') + (cur || 'Sin datos');
+    else if (cur) sub = 'En curso: ' + cur;
+    else {
+      const meta = metaOf(en), prev = findPrev(others, en.name);
+      sub = [meta ? meta.sets + ' × ' + meta.repsTarget : '', prev ? 'última ' + lastTxt(prev) : ''].filter(Boolean).join(' · ')
+        || 'Tocá para cargar las series';
+    }
+    return `<a class="rw${done ? ' done' : ''}" href="#/session/${s.id}/ex/${ei}">
+      <div><div class="nm">${esc(en.name)}</div><small>${esc(sub)}</small></div><span class="st">${done ? '✓' : '›'}</span></a>`;
+  };
+  // filas agrupadas por músculo, con abdominales al final
+  const groupsHTML = list => {
+    const order = [], map = new Map();
+    list.forEach(it => {
+      const g = entryGroup(s, it[0]) || 'Otros';
+      if (!map.has(g)) { map.set(g, []); order.push(g); }
+      map.get(g).push(it);
+    });
+    order.sort((a, b) => (isAbsGroup(a) ? 1 : 0) - (isAbsGroup(b) ? 1 : 0));
+    return order.map(g => {
+      const items = map.get(g);
+      const dn = items.filter(it => it[0].done || isDone).length;
+      return `<div class="gh">${musTag(g, groupColor(s.dayId, g))}<small>${dn} de ${items.length}</small></div>
+        <div class="rows">${items.map(rowHTML).join('')}</div>`;
+    }).join('');
+  };
+
   // --- paso a: abdominales ---
   if (step === 'abs') {
+    html += `<div class="gh">${musTag('Abdominales', TONE_ABS)}<small>${absEn ? 'el de hoy' : 'elegí el de hoy'}</small></div>`;
     if (absEn) {
-      const cur = setsSummary(absEn);
-      html += `<div class="section-label">a. Abdominales de hoy</div>
-        <a class="card card-row" href="#/session/${s.id}/ex/${absIdx}">
-          <div><div class="card-title">${esc(absEn.name)}</div><div class="card-sub">${cur ? 'En curso: ' + esc(cur) : 'Tocá para cargar las series'}</div></div>
-          <div class="chev">›</div></a>
-        <button id="absChange" class="btn-ghost">↺ Elegir otro abdominal</button>`;
+      html += `<div class="rows">${rowHTML([absEn, absIdx])}</div>
+        <button id="absChange" class="btn-ghost">Elegir otro abdominal</button>`;
     } else {
-      html += `<div class="section-label">a. Abdominales — elegí el de hoy</div>`;
-      pool.forEach((p, pi) => {
+      html += '<div class="rows">' + pool.map((p, pi) => {
         const prev = findPrev(others, p.name);
-        html += `<button class="card card-row abs-opt" data-abs="${pi}">
-          <div style="text-align:left"><div class="card-title">${esc(p.name)}</div>
-          <div class="card-sub">${esc((p.sets || 3) + ' x ' + (p.repsTarget || '10-15'))}${prev ? ' · últ: ' + esc(prevSummary(prev)) : ''}</div></div>
-          <div class="chev">›</div></button>`;
-      });
+        return `<button class="rw abs-opt" data-abs="${pi}">
+          <div><div class="nm">${esc(p.name)}</div><small>${esc((p.sets || 3) + ' × ' + (p.repsTarget || '10-15'))}${prev ? ' · última ' + esc(lastTxt(prev)) : ''}</small></div>
+          <span class="st">›</span></button>`;
+      }).join('') + '</div>';
     }
   }
 
   // --- paso b: entrada en calor ---
   if (step === 'warm') {
     const machine = settings.warmupMode === 'machine';
-    html += `<div class="section-label">b. Entrada en calor</div>
+    html += `<div class="section-label">Entrada en calor</div>
       <div class="card">
-        <div class="ex-name">🏃 5 minutos de correr</div>
+        <div class="ex-name">5 minutos de correr</div>
         <div class="variants">
           <button class="chip${machine ? '' : ' on'}" data-warmmode="timer">Con reloj acá</button>
           <button class="chip${machine ? ' on' : ''}" data-warmmode="machine">En cinta (sin reloj)</button>
         </div>
-        <div class="card-sub">${machine
+        <div class="card-sub" style="margin-top:10px">${machine
           ? 'La cinta ya te marca el tiempo: marcá acá cuando termines.'
           : 'Ritmo suave. Arrancá el reloj o marcalo cuando termines.'}</div>
         ${machine ? '' : `<div id="restInline" class="rest-inline" hidden>
@@ -345,25 +497,15 @@ async function renderSession(id){
           <div class="rest-track"><div id="riBar"></div></div>
           <div class="rest-btns"><button id="riMinus">−15s</button><button id="riPlus">+15s</button><button id="riSkip">Parar</button></div>
         </div>
-        <button id="warmStart" class="btn-ghost">▶ Arrancar 5:00</button>`}
-        <button id="warmDoneBtn" class="btn-primary">✓ Terminé el calentamiento</button>
+        <button id="warmStart" class="btn-ghost">Arrancar 5:00</button>`}
+        <button id="warmDoneBtn" class="btn-primary">Terminé el calentamiento</button>
       </div>`;
   }
 
-  // --- paso c: ejercicios ---
+  // --- paso c: ejercicios, agrupados por músculo ---
   if (step === 'ex') {
-    html += `<div class="section-label">${flow2 ? 'c. Ejercicios — e' : 'E'}legí el próximo · ${pend.length} restante${pend.length === 1 ? '' : 's'}</div>`;
-    for (const [en, ei] of pend) {
-      const meta = day ? (day.exercises.find(x => x.id === en.exerciseId) || day.exercises.find(x => x.name === en.name)) : null;
-      const cur = setsSummary(en);
-      const prev = cur ? null : findPrev(others, en.name);
-      const sub = cur
-        ? 'En curso: ' + cur
-        : (meta ? meta.sets + ' x ' + meta.repsTarget : '') + (prev ? ' · últ: ' + prevSummary(prev) : '');
-      html += `<a class="card card-row" href="#/session/${s.id}/ex/${ei}">
-        <div><div class="card-title">${esc(en.name)}${en.variant ? ' · ' + esc(en.variant) : ''}</div><div class="card-sub">${esc(sub)}</div></div>
-        <div class="chev">›</div></a>`;
-    }
+    html += `<div class="section-label">Elegí el próximo · ${pend.length} restante${pend.length === 1 ? '' : 's'}</div>` +
+      groupsHTML(s.entries.map((en, ei) => [en, ei]).filter(it => !(it[0].step === 'abs' && !it[0].done)));
   }
 
   // --- paso d: elongación: un tilde por estiramiento; al marcar el último
@@ -372,33 +514,28 @@ async function renderSession(id){
     if (stretches.length && !s.stretchesDone) {
       const ticks = s.stretchTicks || {};
       const nDone = stretches.filter((_, i) => ticks[i]).length;
-      html += `<div class="section-label">${flow2 ? 'd. ' : ''}Elongación — tildá cada una al terminarla (${nDone}/${stretches.length})</div><div class="card">` +
+      html += `<div class="section-label">Elongación · tildá cada una al terminarla (${nDone}/${stretches.length})</div><div class="card">` +
         stretches.map((x, i) => `<div class="stretch-item${ticks[i] ? ' done' : ''}">${stretchMediaHTML(x)}
           <div class="stretch-info">${esc(x.name)}${x.url ? `<br><a href="${esc(x.url)}" target="_blank" rel="noopener">ver más ↗</a>` : ''}</div>
           <button class="stretch-tick${ticks[i] ? ' on' : ''}" data-st="${i}" title="${ticks[i] ? 'Hecha — tocá para desmarcar' : 'Marcar como hecha'}">${ticks[i] ? '✓' : ''}</button></div>`).join('') +
         `<div class="card-sub">Al tildar la última, la sesión se guarda sola.</div>
         <button id="stretchSkip" class="btn-ghost">Saltar lo que falta y guardar sesión</button></div>`;
     } else {
-      html += `<div class="card"><div class="ex-name">🎉 ¡Día completo!</div>
+      html += `<div class="card"><div class="ex-name">¡Día completo!</div>
         <div class="card-sub">${s.stretchesDone ? 'Ejercicios y elongación listos.' : 'Todos los ejercicios listos.'} Confirmá para guardar la sesión.</div>
-        <button id="finishBtn" class="btn-primary">💪 Finalizar y guardar sesión</button></div>`;
+        <button id="finishBtn" class="btn-primary">Finalizar y guardar sesión</button></div>`;
     }
   }
 
-  if (ready.length) {
-    html += `<div class="section-label">${isDone ? 'Ejercicios (tocá para editar)' : 'Hechos ✓'}</div>`;
-    for (const [en, ei] of ready) {
-      html += `<a class="card card-row card-done" href="#/session/${s.id}/ex/${ei}">
-        <div><div class="card-title">✓ ${esc(en.name)}${en.variant ? ' · ' + esc(en.variant) : ''}</div><div class="card-sub">${esc(setsSummary(en) || 'Sin datos')}</div></div>
-        <div class="chev">›</div></a>`;
-    }
+  if (step !== 'ex' && ready.length) {
+    html += `<div class="section-label">${isDone ? 'Ejercicios · tocá uno para editarlo' : 'Hechos'}</div>` + groupsHTML(ready);
   }
 
   if (!isDone) {
-    html += `<div class="session-actions">
+    html += `<details class="more"><summary>Más opciones</summary>
       ${step !== 'stretch' ? `<button id="finishEarly" class="btn-ghost">Finalizar ahora (incompleta)</button>` : ''}
       <button id="discardBtn" class="btn-danger">Descartar sesión</button>
-    </div>`;
+    </details>`;
   } else {
     html += `<div class="session-actions"><div class="card-sub" style="text-align:center">Los cambios se guardan solos al editar cada ejercicio.</div></div>`;
   }
@@ -411,7 +548,7 @@ async function renderSession(id){
   const finish = async () => {
     s.status = 'done'; s.finishedAt = Date.now();
     await putSession(s);
-    toast('Sesión guardada 💪');
+    toast('Sesión guardada');
     location.hash = '#/home';
   };
 
@@ -424,6 +561,7 @@ async function renderSession(id){
       name: p.name,
       type: p.type === 'time' ? 'time' : 'reps',
       step: 'abs',
+      group: 'Abdominales',
       done: false,
       sets: Array.from({ length: p.sets || 3 }, () => ({ w: null, r: null }))
     });
@@ -447,12 +585,12 @@ async function renderSession(id){
     renderSession(id);
   }));
   if (q('#warmStart')) q('#warmStart').addEventListener('click', () =>
-    Timer.start(300, { label: 'Corriendo 🏃', done: '¡Calentamiento listo!' }));
+    Timer.start(300, { label: 'Corriendo', done: '¡Calentamiento listo!' }));
   if (q('#warmDoneBtn')) q('#warmDoneBtn').addEventListener('click', async () => {
     Timer.skip();
     s.warmupDone = true;
     await putSession(s);
-    toast('Calentamiento listo 🏃');
+    toast('Calentamiento listo');
     renderSession(id); // pasa solo al paso c
   });
 
@@ -512,20 +650,20 @@ async function renderSessionExercise(id, eiRaw){
   const doneN = s.entries.filter(x => x.done).length;
   const variants = (meta && Array.isArray(meta.variants) && meta.variants.length) ? meta.variants : DEFAULT_VARIANTS;
 
+  const group = entryGroup(s, en);
+  const gcol = groupColor(s.dayId, group);
+
   let html = `<div class="session-head">
-    <a class="back" href="#/session/${s.id}">‹ Rutina del día${isDone ? '' : ` (${doneN}/${s.entries.length})`}</a>
+    <a class="back" href="#/session/${s.id}">‹ ${esc(s.dayName)}${isDone ? '' : ` · ${doneN} de ${s.entries.length}`}</a>
+    ${group ? musTag(group, gcol) : ''}
     <h2>${esc(en.name)}</h2>
+    ${meta ? `<div class="ex-meta">Objetivo ${esc(meta.sets + ' × ' + meta.repsTarget)} · descanso ${fmtSecs(meta.restSec || settings.restSec)}</div>
+      ${meta.grip ? `<div class="ex-meta">${esc(meta.grip)}</div>` : ''}` : ''}
+    ${meta && meta.url ? `<a class="demo" href="${esc(meta.url)}" target="_blank" rel="noopener">Ver demo ↗</a>` : ''}
   </div>
-  <section class="exercise card">
-    <div class="ex-head">
-      <div>
-        ${meta ? `<div class="ex-meta">${esc(meta.group)}${meta.grip ? ' · ' + esc(meta.grip) : ''}</div>
-        <div class="ex-meta">Objetivo: ${esc(meta.sets + ' x ' + meta.repsTarget)} · descanso ${fmtSecs(meta.restSec || settings.restSec)}</div>` : ''}
-      </div>
-      ${meta && meta.url ? `<a class="demo" href="${esc(meta.url)}" target="_blank" rel="noopener">Ver demo ↗</a>` : ''}
-    </div>
+  <section class="exercise">
     <div class="variants">${variants.map(v => `<button class="chip${(en.variant || '') === v ? ' on' : ''}" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div>
-    <div class="hist">
+    <div class="hist" style="--c:${gcol}">
       <div class="hist-title">Últimas ${HIST_N} veces</div>
       <div id="histBox">${histTableHTML(hist, en.variant || null, isTime, HIST_N)}</div>
     </div>
@@ -541,10 +679,10 @@ async function renderSessionExercise(id, eiRaw){
     <button class="btn-ghost add-set">+ serie</button>
   </section>
   <div class="session-actions">
-    ${!isDone && !en.done ? `<button id="exDone" class="btn-primary">✓ Terminé este ejercicio</button>` : ''}
-    ${!isDone && en.done ? `<a class="btn-primary" href="#/session/${s.id}">‹ Volver a la rutina del día</a>
-      <button id="exUndone" class="btn-ghost">↩ Marcar como pendiente</button>` : ''}
-    ${isDone ? `<a class="btn-primary" href="#/session/${s.id}">‹ Volver</a>` : ''}
+    ${!isDone && !en.done ? `<button id="exDone" class="btn-primary">Terminé este ejercicio</button>` : ''}
+    ${!isDone && en.done ? `<a class="btn-primary" href="#/session/${s.id}">Volver a la rutina del día</a>
+      <button id="exUndone" class="btn-ghost">Marcar como pendiente</button>` : ''}
+    ${isDone ? `<a class="btn-primary" href="#/session/${s.id}">Volver</a>` : ''}
     <div class="savehint" id="saveHint"></div>
   </div>`;
 
@@ -588,7 +726,7 @@ async function renderSessionExercise(id, eiRaw){
       // tocar el ✓ vuelve a arrancar el descanso para esa serie
       const si = +tbtn.closest('.set-row').dataset.si;
       if (en.sets[si]) en.sets[si].rest = 0;
-      tbtn.textContent = '⏱'; tbtn.classList.remove('rested'); tbtn.title = 'Descanso en curso';
+      tbtn.innerHTML = ICON_CLOCK; tbtn.classList.remove('rested'); tbtn.title = 'Descanso en curso';
       save();
       Timer.start((meta && meta.restSec) || settings.restSec, { ctx: { sid: s.id, ei, si } });
       return;
@@ -603,7 +741,7 @@ async function renderSessionExercise(id, eiRaw){
       en.done = e.target.id === 'exDone';
       clearTimeout(saveTimer);
       await putSession(s);
-      if (en.done) toast('Ejercicio listo 💪');
+      if (en.done) toast('Ejercicio listo');
       location.hash = '#/session/' + s.id;
     }
   });
@@ -625,10 +763,10 @@ async function renderHistory(){
   setNav('history');
   const sessions = (await getAllSessions()).sort(byDateDesc);
   let html = '<h1 class="apptitle">Historial</h1>';
-  if (!sessions.length) html += '<p class="empty">Todavía no hay sesiones.<br>¡Arrancá una desde Inicio!</p>';
+  if (!sessions.length) html += '<p class="empty">Todavía no hay sesiones.<br>Arrancá una desde Inicio.</p>';
   for (const s of sessions) {
     html += `<a class="card card-row" href="#/history/${s.id}">
-      <div><div class="card-title">${esc(s.dayName)}</div>
+      <div>${daySplitHTML(routine.days.find(d => d.id === s.dayId))}<div class="card-title">${esc(s.dayName)}</div>
       <div class="card-sub">${fmtDate(s.date)}${s.status === 'open' ? ' · en curso' : ''} · ${countSets(s)} series · vol. ${fmtWeight(totalVolume(s))}</div></div>
       <div class="chev">›</div></a>`;
   }
@@ -644,15 +782,16 @@ async function renderHistoryDetail(id){
     <div class="card-sub">${fmtDate(s.date)}${s.status === 'open' ? ' · en curso' : ''} · volumen total ${fmtWeight(totalVolume(s))}</div></div>`;
   for (const en of s.entries) {
     const sets = en.sets.filter(t => t.w != null || t.r != null);
-    html += `<div class="card"><div class="ex-name">${esc(en.name)}${en.variant ? ' · ' + esc(en.variant) : ''}</div>` +
+    const g = entryGroup(s, en);
+    html += `<div class="card">${g ? musTag(g, groupColor(s.dayId, g)) : ''}<div class="ex-name">${esc(en.name)}${en.variant ? ' · ' + esc(en.variant) : ''}</div>` +
       (sets.length
         ? `<div class="detail-sets">${sets.map((t, i) => `<span class="pill">${i + 1}: ${t.w != null ? fmtWeight(t.w, false) : '—'}×${t.r != null ? t.r : '—'}${en.type === 'time' ? '″' : ''}</span>`).join('')}</div>`
         : '<div class="card-sub">Sin datos</div>') +
       '</div>';
   }
   html += `<div class="session-actions">
-    <a class="btn-primary" href="#/session/${s.id}">✏️ Editar sesión</a>
-    <button id="delSess" class="btn-danger">🗑 Borrar sesión</button></div>`;
+    <a class="btn-primary" href="#/session/${s.id}">Editar sesión</a>
+    <button id="delSess" class="btn-danger">Borrar sesión</button></div>`;
   const root = setView(html);
   root.querySelector('#delSess').addEventListener('click', async () => {
     if (confirm('¿Borrar esta sesión? No se puede deshacer.')) {
@@ -691,12 +830,12 @@ function statsHTML(sessions){
 
   // balance entre días: cuántas veces hiciste cada día de la rutina en el período
   const cnt = new Map();
-  routine.days.forEach(d => cnt.set(d.id, { name: d.name, n: 0, last: '' }));
+  routine.days.forEach(d => cnt.set(d.id, { name: d.name, n: 0, last: '', day: d }));
   ss.forEach(s => {
     let e = cnt.get(s.dayId);
     if (!e) { // el día ya no existe en la rutina: agrupamos por nombre
       for (const v of cnt.values()) if (v.name === s.dayName) { e = v; break; }
-      if (!e) { e = { name: s.dayName, n: 0, last: '' }; cnt.set('x:' + s.dayName, e); }
+      if (!e) { e = { name: s.dayName, n: 0, last: '', day: null }; cnt.set('x:' + s.dayName, e); }
     }
     e.n++;
     if (s.date > e.last) e.last = s.date;
@@ -704,13 +843,14 @@ function statsHTML(sessions){
   const rows = [...cnt.values()];
   if (rows.length) {
     const maxN = Math.max(1, ...rows.map(r => r.n));
-    const minN = Math.min(...rows.map(r => r.n));
     html += `<div class="card"><div class="chart-title">Balance de días (${label})</div>`;
     rows.forEach(r => {
+      const w = 'width:' + Math.round(r.n / maxN * 100) + '%';
+      const bar = !r.n ? '' : (r.day && daySplitHTML(r.day, w)) || `<div class="split" style="${w}"><i style="flex:1;--c:${TONE_OTHER}"></i></div>`;
       html += `<div class="bal-row">
         <div class="bal-name">${esc(r.name)}</div>
-        <div class="bal-track"><div class="bal-fill${r.n === minN && minN < maxN ? ' low' : ''}" style="width:${Math.round(r.n / maxN * 100)}%"></div></div>
         <div class="bal-n">${r.n}</div>
+        <div class="bal-track">${bar}</div>
       </div>`;
     });
     const dayRows = routine.days.map(d => cnt.get(d.id));
@@ -718,12 +858,30 @@ function statsHTML(sessions){
       const dMin = Math.min(...dayRows.map(r => r.n)), dMax = Math.max(...dayRows.map(r => r.n));
       if (dMax > dMin) {
         const cand = dayRows.filter(r => r.n === dMin).sort((a, b) => (a.last || '') < (b.last || '') ? -1 : 1)[0];
-        html += `<div class="bal-hint">⚖️ Venís desparejo: te conviene hacer <b>${esc(cand.name)}</b> (${dMin} ${dMin === 1 ? 'vez' : 'veces'} contra ${dMax}).</div>`;
+        html += `<div class="bal-hint">Venís desparejo: te conviene hacer <b>${esc(cand.name)}</b> (${dMin} ${dMin === 1 ? 'vez' : 'veces'} contra ${dMax}).</div>`;
       } else if (dMax > 0) {
-        html += '<div class="bal-hint ok">✅ Venís parejo entre los días.</div>';
+        html += '<div class="bal-hint">Venís parejo entre los días.</div>';
       }
     }
     html += '</div>';
+  }
+
+  // series por músculo en el período, cada una en su tono
+  const mus = new Map();
+  ss.forEach(s => s.entries.forEach(en => {
+    const n = en.sets.filter(t => t.w != null || t.r != null).length;
+    if (!n) return;
+    const g = entryGroup(s, en) || 'Otros';
+    const e = mus.get(g) || { n: 0, c: groupColor(s.dayId, g) };
+    e.n += n;
+    mus.set(g, e);
+  }));
+  if (mus.size) {
+    const maxM = Math.max(...[...mus.values()].map(e => e.n));
+    html += `<div class="card"><div class="chart-title">Series por músculo (${label})</div>` +
+      [...mus.entries()].sort((a, b) => b[1].n - a[1].n).map(([g, e]) =>
+        `<div class="mrow">${musTag(g, e.c)}<div class="mbar"><i style="width:${Math.max(3, Math.round(e.n / maxM * 100))}%;--c:${e.c}"></i></div><span>${e.n}</span></div>`
+      ).join('') + '</div>';
   }
 
   // desglose: sesiones por mes (en "este año") o por año (en "todo")
@@ -755,7 +913,7 @@ async function renderProgress(){
   routine.days.forEach(d => d.exercises.forEach(x => { if (!names.includes(x.name)) names.push(x.name); }));
   (routine.absPool || []).forEach(p => { if (!names.includes(p.name)) names.push(p.name); });
   sessions.forEach(s => s.entries.forEach(en => { if (!names.includes(en.name)) names.push(en.name); }));
-  if (!names.length) { setView('<h1 class="apptitle">Progresión</h1><p class="empty">No hay ejercicios.</p>'); return; }
+  if (!names.length) { setView('<h1 class="apptitle">Progreso</h1><p class="empty">No hay ejercicios.</p>'); return; }
   const sel = names.includes(progressSel) ? progressSel : names[0];
 
   const pts = [];
@@ -771,7 +929,7 @@ async function renderProgress(){
     });
   }
 
-  let html = `<h1 class="apptitle">Progresión</h1>
+  let html = `<h1 class="apptitle">Progreso</h1>
     ${statsHTML(sessions)}
     <div class="section-label">Por ejercicio</div>
     <select id="progSel" class="input">${names.map(n => `<option ${n === sel ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
@@ -800,7 +958,7 @@ async function renderProgress(){
 // ---- edición de rutina ----
 async function renderRoutine(){
   setNav('routine');
-  let html = '<h1 class="apptitle">Editar rutina</h1>';
+  let html = '<h1 class="apptitle">Rutina</h1>';
   routine.days.forEach(d => {
     html += `<div class="card"><div class="ex-name">${esc(d.name)}</div><div class="ex-list">`;
     d.exercises.forEach((x, i) => {
@@ -809,7 +967,7 @@ async function renderRoutine(){
         <div class="ex-row-btns">
           <button class="btn-icon mv" data-d="${esc(d.id)}" data-i="${i}" data-dir="-1" ${i === 0 ? 'disabled' : ''}>↑</button>
           <button class="btn-icon mv" data-d="${esc(d.id)}" data-i="${i}" data-dir="1" ${i === d.exercises.length - 1 ? 'disabled' : ''}>↓</button>
-          <a class="btn-icon" href="#/exercise/${esc(d.id)}/${esc(x.id)}">✏️</a>
+          <a class="btn-icon" href="#/exercise/${esc(d.id)}/${esc(x.id)}">✎</a>
           <button class="btn-icon del" data-d="${esc(d.id)}" data-i="${i}">✕</button>
         </div></div>`;
     });
@@ -817,11 +975,11 @@ async function renderRoutine(){
   });
   html += `<div class="card">
     <div class="ex-name">Importar / Exportar</div>
-    <button id="impRoutine" class="btn-ghost">⬆️ Importar rutina (JSON)</button>
+    <button id="impRoutine" class="btn-ghost">Importar rutina (JSON)</button>
     <input type="file" id="impFile" accept=".json,application/json" hidden>
-    <button id="expRoutine" class="btn-ghost">⬇️ Exportar rutina (JSON)</button>
-    <button id="expHistJson" class="btn-ghost">⬇️ Exportar historial (JSON)</button>
-    <button id="expHistCsv" class="btn-ghost">⬇️ Exportar historial (CSV)</button>
+    <button id="expRoutine" class="btn-ghost">Exportar rutina (JSON)</button>
+    <button id="expHistJson" class="btn-ghost">Exportar historial (JSON)</button>
+    <button id="expHistCsv" class="btn-ghost">Exportar historial (CSV)</button>
     <div class="card-sub">El esquema JSON está documentado en el README del proyecto.</div>
   </div>`;
   const root = setView(html);
@@ -1044,19 +1202,19 @@ function syncCardHTML(){
       signedout: 'Configurado. Falta iniciar sesión.',
       syncing: 'Sincronizando…',
       ok: 'Sincronizado ✓' + (st.email ? ' — ' + st.email : ''),
-      error: '⚠️ ' + (st.lastError || 'Error')
+      error: st.lastError || 'Error'
     }[st.state] || st.state;
     inner = `<div class="card-sub">${esc(txt)}</div>`;
-    if (st.builtin) inner += `<div class="card-sub">🔒 La configuración está grabada en la app: no se pierde aunque borres cookies o datos del sitio.</div>`;
+    if (st.builtin) inner += `<div class="card-sub">La configuración está grabada en la app: no se pierde aunque borres cookies o datos del sitio.</div>`;
     if (st.email) {
-      inner += `<button id="sy-now" class="btn-ghost">🔄 Sincronizar ahora</button>
+      inner += `<button id="sy-now" class="btn-ghost">Sincronizar ahora</button>
         <button id="sy-out" class="btn-ghost">Cerrar sesión</button>`;
     } else if (st.state !== 'loading') {
       inner += `<button id="sy-login" class="btn-primary">Iniciar sesión con Google</button>`;
     }
     if (!st.builtin) inner += `<button id="sy-del" class="btn-danger">Quitar configuración de este dispositivo</button>`;
   }
-  return `<div class="card form"><div class="ex-name">☁️ Sincronización</div>${inner}</div>`;
+  return `<div class="card form"><div class="ex-name">Sincronización</div>${inner}</div>`;
 }
 
 async function renderSettings(){
@@ -1072,11 +1230,11 @@ async function renderSettings(){
       </label>
       <div class="card-sub">Los pesos se guardan siempre en kg: podés cambiar de unidad sin romper el historial.</div>
       <label>Descanso por defecto (segundos)<input id="s-rest" class="input" type="number" min="5" value="${settings.restSec}"></label>
-      <button id="s-notif" class="btn-ghost">🔔 Activar notificaciones del timer</button>
+      <button id="s-notif" class="btn-ghost">Activar notificaciones del timer</button>
     </div>
     ${syncCardHTML()}
     <div class="card form">
-      <button id="s-wipe" class="btn-danger">🗑 Borrar TODOS los datos</button>
+      <button id="s-wipe" class="btn-danger">Borrar TODOS los datos</button>
       <div class="card-sub">Rutina, historial y ajustes de este dispositivo. Hacé backups desde "Rutina".</div>
     </div>`);
 
@@ -1186,7 +1344,11 @@ async function main(){
   route();
   Timer.resume();
   if (window.Sync) {
-    Sync.onChange(() => { if ((location.hash || '').startsWith('#/settings')) renderSettings(); });
+    Sync.onChange(() => {
+      const h = location.hash || '#/home';
+      if (h.startsWith('#/settings')) renderSettings();
+      else if (h.startsWith('#/home') && (Sync.status().name || '') !== homeName) renderHome();
+    });
     Sync.init();
   }
   if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {

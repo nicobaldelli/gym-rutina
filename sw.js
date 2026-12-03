@@ -1,6 +1,6 @@
 /* Service worker: cache-first para funcionar 100% offline.
    Al actualizar la app, subí la versión de CACHE para invalidar lo viejo. */
-const CACHE = 'gym-cache-v9';
+const CACHE = 'gym-cache-v10';
 const ASSETS = [
   './',
   './index.html',
@@ -13,6 +13,11 @@ const ASSETS = [
   './js/stretchdemo.js',
   './js/sync.js',
   './js/app.js',
+  './fonts/barlow-400.woff2',
+  './fonts/barlow-500.woff2',
+  './fonts/barlow-600.woff2',
+  './fonts/barlow-condensed-600.woff2',
+  './fonts/barlow-condensed-700.woff2',
   './icons/icon-192.png',
   './icons/icon-512.png'
 ];

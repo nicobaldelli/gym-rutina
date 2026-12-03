@@ -46,7 +46,8 @@ const Sync = window.Sync = (() => {
       state, lastError,
       configured: !!getConfig(),
       builtin: !!BUILTIN_CFG,
-      email: auth && auth.currentUser ? (auth.currentUser.email || auth.currentUser.uid) : null
+      email: auth && auth.currentUser ? (auth.currentUser.email || auth.currentUser.uid) : null,
+      name: auth && auth.currentUser && auth.currentUser.displayName ? auth.currentUser.displayName.trim().split(/\s+/)[0] : ''
     };
   }
   function setError(e){

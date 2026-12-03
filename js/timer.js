@@ -83,7 +83,7 @@ const Timer = (() => {
 
   function finish(st){
     st = st || {};
-    const doneMsg = st.done || '¡Descanso terminado! Siguiente serie 💪';
+    const doneMsg = st.done || '¡Descanso terminado! Siguiente serie';
     save(null); stopLoop();
     const u = ui();
     u.time.textContent = '0:00';
@@ -91,7 +91,7 @@ const Timer = (() => {
     u.bar.style.width = u.inline ? '100%' : '0%';
     if (navigator.vibrate) { try { navigator.vibrate([300, 120, 300, 120, 600]); } catch (e) {} }
     beep(); notify(st);
-    if (typeof toast === 'function') toast('⏱ ' + doneMsg, 3500);
+    if (typeof toast === 'function') toast(doneMsg, 3500);
     ctxDone(st);
     setTimeout(hide, 4000);
   }
@@ -114,7 +114,7 @@ const Timer = (() => {
 
   function notify(st){
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
-    const title = '⏱ ' + ((st && st.done) || 'Descanso terminado');
+    const title = (st && st.done) || 'Descanso terminado';
     const opts = { body: (st && st.done) ? '¡A seguir!' : '¡Siguiente serie!', tag: 'gym-timer', icon: 'icons/icon-192.png' };
     // En Android, Notification() directo desde la página tira error: usar el SW.
     if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {

@@ -152,6 +152,78 @@ function findPrev(others, name, variant){
   return (variant ? scan(variant) : null) || scan(undefined);
 }
 
+/* Últimas `n` veces que se registró un ejercicio (más reciente primero).
+   Trae una fila extra para poder comparar la más vieja contra su anterior. */
+function findHistory(others, name, n){
+  const rows = [];
+  for (const o of others) {
+    const en = (o.entries || []).find(x => x.name === name);
+    if (!en) continue;
+    const sets = en.sets.filter(t => t.w != null || t.r != null);
+    if (!sets.length) continue;
+    const ws = sets.filter(t => t.w != null && t.w > 0).map(t => t.w);
+    const rs = sets.filter(t => t.r != null).map(t => t.r);
+    rows.push({
+      date: o.date,
+      variant: en.variant || null,
+      sets,
+      hasW: ws.length > 0,
+      maxW: ws.length ? Math.max(...ws) : null,
+      bestR: rs.length ? Math.max(...rs) : null
+    });
+    if (rows.length > n) break;
+  }
+  return rows;
+}
+
+/* Tabla visual del historial: fecha, peso máximo (con barra y tendencia contra
+   la vez anterior), reps por serie y equipo. Si el equipo cambió respecto de
+   la vez anterior se marca con 🔄; las filas de otro equipo que el elegido hoy
+   se atenúan. */
+function histTableHTML(hist, curVariant, isTime, n){
+  if (!hist.length) return '<div class="hist-empty">Sin historial todavía: es la primera vez que lo registrás.</div>';
+  const rows = hist.slice(0, n);
+  const metric = r => r.hasW ? kgToDisplay(r.maxW) : (r.bestR || 0);
+  const scaleW = Math.max(1, ...rows.filter(r => r.hasW).map(metric));
+  const scaleR = Math.max(1, ...rows.filter(r => !r.hasW).map(metric));
+  const thisYear = todayISO().slice(0, 4);
+  const anyW = rows.some(r => r.hasW);
+
+  let html = '';
+  const last = rows[0];
+  if (curVariant && last.variant && last.variant !== curVariant) {
+    html += `<div class="hist-note">🔄 Hoy cambiás de equipo: la última vez fue con <b>${esc(last.variant)}</b></div>`;
+  }
+  html += `<table><thead><tr><th>Fecha</th><th>${anyW ? 'Peso máx (' + settings.unit + ')' : (isTime ? 'Mejor (seg)' : 'Mejor (reps)')}</th><th>${isTime ? 'Seg' : 'Reps'}</th><th>Equipo</th></tr></thead><tbody>`;
+  rows.forEach((r, i) => {
+    const older = hist[i + 1] || null;
+    const changed = !!(older && r.variant && older.variant && r.variant !== older.variant);
+    // la tendencia solo tiene sentido contra la vez anterior con el mismo equipo
+    let trend = '';
+    if (older && !changed && older.hasW === r.hasW) {
+      const d = Math.round((metric(r) - metric(older)) * 10) / 10;
+      trend = d > 0 ? `<span class="trend up">▲ +${d}</span>`
+        : d < 0 ? `<span class="trend down">▼ ${String(d).replace('-', '−')}</span>`
+        : '<span class="trend eq">=</span>';
+    }
+    const p = fmtDate(r.date).split('/');
+    const dateLbl = p[0] + '/' + p[1] + (p[2] !== thisYear ? '/' + p[2].slice(2) : '');
+    const val = r.hasW ? fmtWeight(r.maxW, false) : (r.bestR != null ? r.bestR : '—');
+    const pct = Math.max(6, Math.round(metric(r) / (r.hasW ? scaleW : scaleR) * 100));
+    const reps = r.sets.map(t => t.r != null ? t.r : '—').join('·');
+    const dim = curVariant && r.variant && r.variant !== curVariant;
+    html += `<tr class="${dim ? 'dim' : ''}${changed ? ' chg' : ''}">
+      <td class="hist-date">${dateLbl}</td>
+      <td><span class="hist-w">${val}</span>${trend}<div class="hist-bar"><i style="width:${pct}%"></i></div></td>
+      <td class="hist-reps">${esc(reps)}</td>
+      <td>${r.variant
+        ? `<span class="eq-chip${changed ? ' changed' : ''}">${changed ? '🔄 ' : ''}${esc(r.variant)}</span>${changed ? `<div class="hist-was">antes: ${esc(older.variant)}</div>` : ''}`
+        : '<span class="hist-reps">—</span>'}</td>
+    </tr>`;
+  });
+  return html + '</tbody></table>';
+}
+
 function setRowHTML(ei, si, t){
   const w = t.w != null ? fmtWeight(t.w, false) : '';
   const r = t.r != null ? t.r : '';
@@ -433,12 +505,12 @@ async function renderSessionExercise(id, eiRaw){
     if (p) meta = { group: 'Abdominales', grip: '', sets: p.sets || 3, repsTarget: p.repsTarget || '10-15', restSec: settings.restSec, url: p.url || '', variants: ['Con peso', 'Sin peso', 'Con banda'] };
   }
   const others = (await getAllSessions()).filter(x => x.id !== s.id).sort(byDateDesc);
-  const prev = findPrev(others, en.name, en.variant || null);
+  const HIST_N = 4;
+  const hist = findHistory(others, en.name, HIST_N);
   const isTime = en.type === 'time';
   const isDone = s.status === 'done';
   const doneN = s.entries.filter(x => x.done).length;
   const variants = (meta && Array.isArray(meta.variants) && meta.variants.length) ? meta.variants : DEFAULT_VARIANTS;
-  const prevText = p => `Última vez (${fmtDate(p.date)}${p.variant ? ', ' + p.variant : ''}): ${prevSummary(p)} ${settings.unit}`;
 
   let html = `<div class="session-head">
     <a class="back" href="#/session/${s.id}">‹ Rutina del día${isDone ? '' : ` (${doneN}/${s.entries.length})`}</a>
@@ -453,7 +525,10 @@ async function renderSessionExercise(id, eiRaw){
       ${meta && meta.url ? `<a class="demo" href="${esc(meta.url)}" target="_blank" rel="noopener">Ver demo ↗</a>` : ''}
     </div>
     <div class="variants">${variants.map(v => `<button class="chip${(en.variant || '') === v ? ' on' : ''}" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div>
-    <div class="prev" id="prevBox" ${prev ? '' : 'hidden'}>${prev ? esc(prevText(prev)) : ''}</div>
+    <div class="hist">
+      <div class="hist-title">Últimas ${HIST_N} veces</div>
+      <div id="histBox">${histTableHTML(hist, en.variant || null, isTime, HIST_N)}</div>
+    </div>
     <div class="sets" data-ei="${ei}">
       <div class="set-row set-row-head"><span>#</span><span>Peso (${settings.unit})</span><span>${isTime ? 'Seg' : 'Reps'}</span><span></span></div>`;
   en.sets.forEach((t, si) => { html += setRowHTML(ei, si, t); });
@@ -503,11 +578,8 @@ async function renderSessionExercise(id, eiRaw){
     if (chip) {
       en.variant = en.variant === chip.dataset.v ? null : chip.dataset.v;
       root.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.v === en.variant));
-      // refresca "última vez" para el equipo elegido
-      const p = findPrev(others, en.name, en.variant || null);
-      const box = root.querySelector('#prevBox');
-      box.hidden = !p;
-      box.textContent = p ? prevText(p) : '';
+      // refresca la tabla: atenúa otros equipos y avisa si hoy cambia
+      root.querySelector('#histBox').innerHTML = histTableHTML(hist, en.variant || null, isTime, HIST_N);
       save();
       return;
     }

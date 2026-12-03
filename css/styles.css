@@ -1,7 +1,7 @@
 :root{
   --bg:#0f1115; --card:#191d26; --card2:#20252f; --line:#2a303c;
   --text:#eef1f6; --muted:#8b93a3; --accent:#4f9cf9; --accent2:#7cb7ff;
-  --danger:#ef5361; --ok:#3ddc85; --radius:16px;
+  --danger:#ef5361; --ok:#3ddc85; --warn:#f5b942; --radius:16px;
 }
 *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0}
@@ -69,6 +69,29 @@ button.abs-opt{width:100%}
 .sd-b{animation:sdB 3s ease-in-out infinite}
 @keyframes sdA{0%,30%{opacity:1}55%,80%{opacity:0}100%{opacity:1}}
 @keyframes sdB{0%,30%{opacity:0}55%,80%{opacity:1}100%{opacity:0}}
+
+.hist{margin-top:10px;background:var(--card2);border-radius:10px;padding:8px 10px}
+.hist-title{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px}
+.hist table{width:100%;border-collapse:collapse}
+.hist th{color:var(--muted);font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;text-align:left;padding:3px 4px}
+.hist td{padding:7px 4px;border-top:1px solid var(--line);vertical-align:middle}
+.hist tr.dim td{opacity:.4}
+.hist-date{color:var(--muted);font-size:13.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hist-w{font-size:17px;font-weight:750;font-variant-numeric:tabular-nums}
+.hist-bar{height:5px;background:var(--bg);border-radius:99px;overflow:hidden;margin-top:4px;min-width:64px}
+.hist-bar i{display:block;height:100%;background:var(--accent);border-radius:99px}
+.hist tr.chg .hist-bar i{background:var(--warn)}
+.hist-reps{color:var(--muted);font-size:13.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.trend{font-size:12px;font-weight:700;margin-left:6px;white-space:nowrap}
+.trend.up{color:var(--ok)}
+.trend.down{color:var(--danger)}
+.trend.eq{color:var(--muted)}
+.eq-chip{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:2px 8px;font-size:12px;color:var(--muted);white-space:nowrap}
+.eq-chip.changed{border-color:var(--warn);color:var(--warn);font-weight:700}
+.hist-was{color:var(--muted);font-size:10.5px;margin-top:2px;white-space:nowrap}
+.hist-note{border:1px solid var(--warn);color:var(--warn);border-radius:8px;padding:6px 8px;font-size:13px;margin:4px 0 6px}
+.hist-note b{color:var(--text)}
+.hist-empty{color:var(--muted);font-size:13.5px;padding:4px 0}
 
 .variants{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .chip{border:1px solid var(--line);background:var(--card2);color:var(--muted);border-radius:99px;padding:6px 12px;font-size:14px}

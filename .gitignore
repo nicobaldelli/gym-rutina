@@ -1,2 +1,9 @@
 .claude/
 prompt_claude_code_rutina.md
+
+# App del reloj (Android)
+wear/.gradle/
+wear/build/
+wear/app/build/
+wear/local.properties
+wear/build.log

@@ -1,0 +1,63 @@
+name: App del reloj
+
+# Compila la app de Wear OS y deja el instalable (.apk) en Releases, bajo "reloj-latest".
+on:
+  push:
+    branches: ['main', 'claude/**']
+    paths: ['wear/**', '.github/workflows/reloj.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: reloj-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Compilar
+        working-directory: wear
+        run: |
+          set -o pipefail
+          gradle --no-daemon --console=plain :app:assembleDebug 2>&1 | tee build.log
+
+      # Deja los errores de compilación como anotaciones, para leerlos sin abrir el log entero.
+      - name: Resumen de errores
+        if: failure()
+        working-directory: wear
+        run: |
+          grep -E "^e: |^w: .*error|error:|What went wrong|Could not|FAILED|Unresolved|^> " build.log | head -40 | while IFS= read -r line; do
+            echo "::error::${line//$'\r'/}"
+          done
+
+      - name: Preparar el instalable
+        run: cp wear/app/build/outputs/apk/debug/app-debug.apk gym-rutina-reloj.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gym-rutina-reloj
+          path: gym-rutina-reloj.apk
+
+      - name: Publicar en Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete reloj-latest --cleanup-tag --yes 2>/dev/null || true
+          gh release create reloj-latest gym-rutina-reloj.apk \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "App del reloj (última compilación)" \
+            --notes "Instalable de la app de Wear OS, compilado automáticamente desde ${GITHUB_REF_NAME} (${GITHUB_SHA::7})."

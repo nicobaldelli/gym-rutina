@@ -1,0 +1,12 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- mancuerna: barra crema, discos naranja y ámbar -->
+    <path android:fillColor="#F3E6D2" android:pathData="M36,51h36v6h-36z" />
+    <path android:fillColor="#FFB21A" android:pathData="M29,45h6v18h-6z" />
+    <path android:fillColor="#FF7A1A" android:pathData="M36,38h9v32h-9z" />
+    <path android:fillColor="#FF7A1A" android:pathData="M63,38h9v32h-9z" />
+    <path android:fillColor="#FFB21A" android:pathData="M73,45h6v18h-6z" />
+</vector>

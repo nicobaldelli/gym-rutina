@@ -104,6 +104,18 @@ Cómo sincroniza: sigue siendo offline-first — todo se guarda local al instant
 
 > **Tip — que la config no se pierda**: pegando tu objeto `firebaseConfig` en la constante `BUILTIN_CFG` de `js/sync.js`, la configuración queda grabada en la app y sobrevive a borrar cookies/datos del sitio (solo hay que volver a iniciar sesión con Google). Es seguro aunque el repo sea público: el `firebaseConfig` no es un secreto — identifica al proyecto, y la protección real son las reglas de Firestore y el login. Como refuerzo opcional, en Google Cloud (APIs y servicios → Credenciales) podés restringir la API key a tu dominio `TU_USUARIO.github.io/*`.
 
+## App del reloj (Wear OS)
+
+En `wear/` hay una app aparte para relojes con Wear OS (Galaxy Watch4 en adelante). Por ahora es el **timer de descanso**; la carga de peso y repeticiones desde el reloj llega con la sincronización.
+
+- **Recientes**: la lista guarda las duraciones usadas, con la última arriba. "Nuevo" permite elegir minutos y segundos con el bisel.
+- **Vibración**: un toque suave por segundo en los últimos 5 segundos y uno fuerte al llegar a cero, aunque la pantalla esté apagada.
+- **Muñeca**: el timer queda como pantalla activa, así que se ve al girar la muñeca; además deja un indicador en la esfera para volver a él.
+
+GitHub compila el instalable en cada cambio y lo publica en [Releases, bajo `reloj-latest`](https://github.com/nicobaldelli/gym-rutina/releases/tag/reloj-latest). No está en la tienda: se instala a mano (opciones de desarrollador del reloj) o se prueba en el emulador de Wear OS de Android Studio arrastrando el `.apk` a la ventana del emulador. El emulador sirve para ver las pantallas y el flujo; la vibración y el giro de muñeca solo se pueden probar en el reloj.
+
+La firma usa una llave de desarrollo guardada en el repo (`wear/keystore/`), para que cada compilación se pueda instalar encima de la anterior. Antes de publicar en una tienda hay que reemplazarla por una llave privada.
+
 ## Esquema JSON para importar la rutina
 
 Desde **Rutina → Importar rutina (JSON)**. El archivo se valida y se muestra una vista previa antes de reemplazar la rutina actual (el historial no se toca).
